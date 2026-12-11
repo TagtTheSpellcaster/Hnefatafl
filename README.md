@@ -13,6 +13,8 @@ difensori devono aprirsi una via di fuga.
 
 L'applicazione funziona direttamente nel browser, senza installazione.
 
+[Puoi giocarci qui](https://tagtthespellcaster.github.io/Hnefatafl/)
+
 ## Caratteristiche
 
 -   Tavola da gioco di 11 × 11 caselle, con 37 pezzi: 24 attaccanti, 12
