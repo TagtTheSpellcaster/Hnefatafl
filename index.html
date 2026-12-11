@@ -416,7 +416,6 @@ h1{font-family:var(--font-display);letter-spacing:.02em}
         </fieldset>
         <fieldset><legend>Audio</legend>
           <label class="chk"><input type="checkbox" id="optSfx" checked><span>Effetti sonori</span></label>
-          <label class="chk"><input type="checkbox" id="optMusic"><span>Colonna sonora<small>Musica epica d'ispirazione vichinga (corni, tamburi di guerra, coro, lira), generata dal browser. Vale anche per la storia.</small></span></label>
         </fieldset>
         <div class="actions"><button type="button" class="btn" id="newBtn">Nuova partita</button></div>
       </form>
@@ -1368,7 +1367,7 @@ $('#optLane').addEventListener('change',e=>{cfg.lane=e.target.checked;render();}
 const AU=(function(){
   let ctx=null,master,sfxG,musG,verb,noiseBuf;
   const S={sfx:true,mus:false};
-  try{const v=localStorage.getItem('hnefatafl-audio'); if(v){const o=JSON.parse(v); S.sfx=o.sfx!==false; S.mus=!!o.mus;}}catch(e){}
+  try{const v=localStorage.getItem('hnefatafl-audio'); if(v){const o=JSON.parse(v); S.sfx=o.sfx!==false; S.mus=false;}}catch(e){}
   const save=()=>{try{localStorage.setItem('hnefatafl-audio',JSON.stringify(S));}catch(e){}};
   function init(){
     if(ctx)return true;
@@ -1428,7 +1427,7 @@ const AU=(function(){
 /* colonna sonora procedurale epica d'ispirazione vichinga: tamburi di guerra, coro, corni, bordone, ostinato di lira.
    Composizione originale in re minore (eolio), 4/4 a 92 bpm, cicli di otto battute: Dm | Dm | Si♭ | Si♭ | Fa | Fa | Do | Do.
    Primo giro: bordone, tamburi e coro in crescendo. Dal secondo giro il tema eroico dei corni, con l'ostinato di lira. */
-const Music=(function(){
+const Proc=(function(){
   let on=false,timer=null,nextT=0,beat=0,bar=0;
   const BPM=92,Q=60/BPM,E=Q/2,D3=146.83;
   const fr=n=>D3*Math.pow(2,n/12);
@@ -1545,9 +1544,41 @@ const Music=(function(){
     isOn:()=>on
   };
 })();
-$('#optSfx').checked=AU.S.sfx; $('#optMusic').checked=AU.S.mus;
+
+/* colonna sonora della storia: il brano «Mist of Niflheim.mp3» (nella stessa cartella del file HTML);
+   se non si carica o non parte, ricade sulla musica generata dal browser (Proc) */
+const Music=(function(){
+  const SRC='Mist of Niflheim.mp3';
+  let on=false,el=null,fb=false;
+  function fallback(){ if(!on||fb)return; fb=true; Proc.start(); }
+  function mk(){
+    try{
+      const a=new Audio(); a.loop=true; a.preload='auto'; a.volume=.7;
+      a.addEventListener('error',fallback);
+      a.src=encodeURI(SRC);
+      return a;
+    }catch(e){return null;}
+  }
+  return {
+    start(){
+      if(on)return; on=true; fb=false;
+      if(!el)el=mk();
+      if(!el){fallback();return;}
+      try{
+        const r=el.play();
+        if(r&&r.catch)r.catch(err=>{ if(!on)return; if(err&&err.name==='NotAllowedError')return; fallback(); });
+      }catch(e){fallback();}
+    },
+    stop(){
+      if(!on)return; on=false;
+      try{if(el)el.pause();}catch(e){}
+      Proc.stop(); fb=false;
+    },
+    isOn:()=>on
+  };
+})();
+$('#optSfx').checked=AU.S.sfx;
 $('#optSfx').addEventListener('change',e=>AU.setSfx(e.target.checked));
-$('#optMusic').addEventListener('change',e=>{AU.setMus(e.target.checked);syncStMus();});
 ['pointerdown','keydown'].forEach(ev=>document.addEventListener(ev,()=>AU.unlock(),{passive:true}));
 
 /* ===== Storia ===== */
@@ -1634,10 +1665,10 @@ const Story=(function(){
   function end(){ unlock(); card.style.opacity='0'; $('#stEnd').classList.add('on'); $('#stProg').style.width='100%'; paused=true; $('#stPause').textContent=_('Pausa','Pause'); $('#stAgain').focus(); }
   function open(){
     opener=document.activeElement; el.hidden=false; document.body.style.overflow='hidden';
-    AU.unlock(); resize(); mkParts(); paused=false; $('#stPause').textContent=_('Pausa','Pause'); syncStMus(); show(0);
+    AU.unlock(); AU.setMus(true); resize(); mkParts(); paused=false; $('#stPause').textContent=_('Pausa','Pause'); syncStMus(); show(0);
     running=true; last=performance.now(); raf=requestAnimationFrame(frame); $('#stPause').focus(); lock();
   }
-  function close(){ running=false; unlock(); cancelAnimationFrame(raf); el.hidden=true; document.body.style.overflow=''; if(opener&&opener.focus)opener.focus(); }
+  function close(){ AU.setMus(false); syncStMus(); running=false; unlock(); cancelAnimationFrame(raf); el.hidden=true; document.body.style.overflow=''; if(opener&&opener.focus)opener.focus(); }
   function pause(){ if($('#stEnd').classList.contains('on'))return; paused=!paused; $('#stPause').textContent=paused?_('Riprendi','Resume'):_('Pausa','Pause'); }
   function go(n){ paused=false; if(running)lock(); $('#stPause').textContent=_('Pausa','Pause'); show(Math.max(0,Math.min(STORY.length-1,n))); }
   addEventListener('resize',()=>{if(running){resize();mkParts();}});
@@ -1657,7 +1688,7 @@ const Story=(function(){
   function refresh(){ if(!running)return; const c=curCard(i); $('#stKick').textContent=c.k||''; $('#stTitle').textContent=c.t||''; $('#stBody').textContent=c.b||''; $('#stPause').textContent=paused?_('Riprendi','Resume'):_('Pausa','Pause'); }
   return {open,close,refresh};
 })();
-function syncStMus(){ $('#stMus').textContent=_('Colonna sonora: ','Soundtrack: ')+(AU.S.mus?_('sì','on'):_('no','off')); $('#optMusic').checked=AU.S.mus; }
+function syncStMus(){ $('#stMus').textContent=_('Colonna sonora: ','Soundtrack: ')+(AU.S.mus?_('sì','on'):_('no','off')); }
 $('#stMus').addEventListener('click',()=>{AU.setMus(!AU.S.mus);syncStMus();});
 $('#storyBtn').addEventListener('click',()=>Story.open());
 langHooks.push(()=>{Story.refresh();syncStMus();});
@@ -2372,6 +2403,7 @@ function rulesDocHTML(){
    +'<h3>'+_('Fonti','Sources')+'</h3><p>'+src.join('; ')+'. '+_('Sezioni su tavola, movimento, cattura, vittoria, strategia, tattiche e storia (origini, diffusione, declino, rinascita, oggi).','Sections on board, movement, capture, victory, strategy, tactics and history (origins, growth, decline, revival, today).')+'</p></div>';
 }
 
+langHooks.forEach(f=>{try{f();}catch(e){console.error("hook",e);}});
 startGame();
 })();
 </script>
